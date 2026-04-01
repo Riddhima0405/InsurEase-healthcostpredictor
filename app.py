@@ -3,7 +3,12 @@ import pandas as pd
 import numpy as np
 import joblib
 import os
-from db import insert_prediction, get_all_predictions
+from db import (
+    insert_manual,
+    insert_upload,
+    get_manual_predictions,
+    get_upload_predictions
+)
 
 # 🔽 NEW: import extraction logic
 from utils.extraction import process_uploaded_report
@@ -193,23 +198,50 @@ if submit:
     st.success(f"Estimated Insurance Payment Amount: ${prediction[0]:,.2f}")
 
     # 🔽 SAVE TO DATABASE
-    insert_prediction(
-        age,
-        bmi,
-        bloodpressure,
-        children,
-        gender,
-        smoker,
-        diabetic,
+    # 🔽 SAVE TO DATABASE BASED ON MODE
+    if mode == "Manual Entry":
+        insert_manual(
+            age,
+            bmi,
+            bloodpressure,
+            children,
+            gender,
+            smoker,
+            diabetic,
             float(prediction[0])
-    )
+        )
+
+    elif mode == "Upload Lab Report":
+        insert_upload(
+            age,
+            bmi,
+            bloodpressure,
+            glucose_val if 'glucose_val' in locals() else None,
+            children,
+            gender,
+            smoker,
+            diabetic,
+            float(prediction[0])
+        )
 
 # 🔽 SHOW HISTORY
-if st.button("Show Prediction History"):
-    data = get_all_predictions()
+if st.button("Show Manual History"):
+    data = get_manual_predictions()
 
     df = pd.DataFrame(data, columns=[
         "ID", "Age", "BMI", "BP", "Children",
+        "Gender", "Smoker", "Diabetic",
+        "Predicted Cost", "Timestamp"
+    ])
+
+    st.dataframe(df)
+
+
+if st.button("Show Upload History"):
+    data = get_upload_predictions()
+
+    df = pd.DataFrame(data, columns=[
+        "ID", "Age", "BMI", "BP", "Glucose", "Children",
         "Gender", "Smoker", "Diabetic",
         "Predicted Cost", "Timestamp"
     ])

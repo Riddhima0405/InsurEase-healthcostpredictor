@@ -7,7 +7,7 @@ cursor = conn.cursor()
 
 # Create table
 cursor.execute("""
-CREATE TABLE IF NOT EXISTS predictions (
+CREATE TABLE IF NOT EXISTS manual_predictions (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     age INTEGER,
     bmi REAL,
@@ -21,19 +21,49 @@ CREATE TABLE IF NOT EXISTS predictions (
 )
 """)
 
+cursor.execute("""
+CREATE TABLE IF NOT EXISTS upload_predictions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    age INTEGER,
+    bmi REAL,
+    bloodpressure REAL,
+    glucose REAL,
+    children INTEGER,
+    gender TEXT,
+    smoker TEXT,
+    diabetic TEXT,
+    predicted_cost REAL,
+    timestamp TEXT
+)
+""")
+
 conn.commit()
 
+
+
 # Insert function
-def insert_prediction(age, bmi, bp, children, gender, smoker, diabetic, cost):
+def insert_manual(age, bmi, bp, children, gender, smoker, diabetic, cost):
     cursor.execute("""
-    INSERT INTO predictions 
+    INSERT INTO manual_predictions 
     (age, bmi, bloodpressure, children, gender, smoker, diabetic, predicted_cost, timestamp)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     """, (age, bmi, bp, children, gender, smoker, diabetic, cost, datetime.now()))
     
     conn.commit()
 
-# Fetch data
-def get_all_predictions():
-    cursor.execute("SELECT * FROM predictions")
+
+def insert_upload(age, bmi, bp, glucose, children, gender, smoker, diabetic, cost):
+    cursor.execute("""
+    INSERT INTO upload_predictions 
+    (age, bmi, bloodpressure, glucose, children, gender, smoker, diabetic, predicted_cost, timestamp)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    """, (age, bmi, bp, glucose, children, gender, smoker, diabetic, cost, datetime.now()))
+    
+    conn.commit()
+def get_manual_predictions():
+    cursor.execute("SELECT * FROM manual_predictions")
+    return cursor.fetchall()
+
+def get_upload_predictions():
+    cursor.execute("SELECT * FROM upload_predictions")
     return cursor.fetchall()
