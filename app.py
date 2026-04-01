@@ -3,6 +3,7 @@ import pandas as pd
 import numpy as np
 import joblib
 import os
+from db import insert_prediction, get_all_predictions
 
 # 🔽 NEW: import extraction logic
 from utils.extraction import process_uploaded_report
@@ -190,3 +191,27 @@ if submit:
     # Display result
     st.subheader("Predicted Insurance Payment")
     st.success(f"Estimated Insurance Payment Amount: ${prediction[0]:,.2f}")
+
+    # 🔽 SAVE TO DATABASE
+    insert_prediction(
+        age,
+        bmi,
+        bloodpressure,
+        children,
+        gender,
+        smoker,
+        diabetic,
+            float(prediction[0])
+    )
+
+# 🔽 SHOW HISTORY
+if st.button("Show Prediction History"):
+    data = get_all_predictions()
+
+    df = pd.DataFrame(data, columns=[
+        "ID", "Age", "BMI", "BP", "Children",
+        "Gender", "Smoker", "Diabetic",
+        "Predicted Cost", "Timestamp"
+    ])
+
+    st.dataframe(df)
