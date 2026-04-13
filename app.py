@@ -3,6 +3,13 @@ import pandas as pd
 import numpy as np
 import joblib
 import os
+import plotly.express as px
+from db import (
+    insert_manual,
+    insert_upload,
+    get_manual_predictions,
+    get_upload_predictions
+)
 
 # 🔽 NEW: import extraction logic
 from utils.extraction import process_uploaded_report
@@ -190,3 +197,177 @@ if submit:
     # Display result
     st.subheader("Predicted Insurance Payment")
     st.success(f"Estimated Insurance Payment Amount: ${prediction[0]:,.2f}")
+
+    # 🔽 SAVE TO DATABASE
+    # 🔽 SAVE TO DATABASE BASED ON MODE
+    if mode == "Manual Entry":
+        insert_manual(
+            age,
+            bmi,
+            bloodpressure,
+            children,
+            gender,
+            smoker,
+            diabetic,
+            float(prediction[0])
+        )
+
+    elif mode == "Upload Lab Report":
+        insert_upload(
+            age,
+            bmi,
+            bloodpressure,
+            glucose_val if 'glucose_val' in locals() else None,
+            children,
+            gender,
+            smoker,
+            diabetic,
+            float(prediction[0])
+        )
+
+# 🔽 SHOW HISTORY
+if st.button("Show Manual History"):
+    data = get_manual_predictions()
+
+    df = pd.DataFrame(data, columns=[
+        "ID", "Age", "BMI", "BP", "Children",
+        "Gender", "Smoker", "Diabetic",
+        "Predicted Cost", "Timestamp"
+    ])
+
+    st.dataframe(df)
+    csv = df.to_csv(index=False).encode('utf-8')
+
+    st.download_button(
+        label="Download Manual Data as CSV",
+        data=csv,
+        file_name="manual_predictions.csv",
+        mime="text/csv"
+    )
+
+    st.subheader("Cost vs Age (Interactive)")
+
+    fig = px.scatter(
+        df,
+        x="Age",
+        y="Predicted Cost",
+        color="Smoker",
+        size="BMI",
+        hover_data=["Gender", "Children"],
+        title="Age vs Insurance Cost"
+    )
+
+    st.plotly_chart(fig)
+    st.subheader("BMI vs Cost")
+
+    fig = px.scatter(
+        df,
+        x="BMI",
+        y="Predicted Cost",
+        color="Diabetic",
+        size="Age",
+        title="BMI vs Insurance Cost"
+    )
+
+    st.plotly_chart(fig)
+
+    st.subheader("Average Cost by Smoker")
+
+    smoker_group = df.groupby("Smoker", as_index=False)["Predicted Cost"].mean()
+
+    fig = px.bar(
+        smoker_group,
+        x="Smoker",
+        y="Predicted Cost",
+        color="Smoker",
+        title="Smoker vs Insurance Cost"
+    )
+
+    st.plotly_chart(fig)
+
+    st.subheader("Average Cost by Gender")
+
+    gender_group = df.groupby("Gender", as_index=False)["Predicted Cost"].mean()
+
+    fig = px.bar(
+        gender_group,
+        x="Gender",
+        y="Predicted Cost",
+        color="Gender",
+        title="Gender vs Insurance Cost"
+    )
+
+    st.plotly_chart(fig)
+
+if st.button("Show Upload History"):
+    data = get_upload_predictions()
+
+    df = pd.DataFrame(data, columns=[
+        "ID", "Age", "BMI", "BP", "Glucose", "Children",
+        "Gender", "Smoker", "Diabetic",
+        "Predicted Cost", "Timestamp"
+    ])
+
+    st.dataframe(df)
+    csv = df.to_csv(index=False).encode('utf-8')
+
+    st.download_button(
+        label="Download Upload Data as CSV",
+        data=csv,
+        file_name="upload_predictions.csv",
+        mime="text/csv"
+    )
+    st.subheader("Cost vs Age (Interactive)")
+
+    fig = px.scatter(
+        df,
+        x="Age",
+        y="Predicted Cost",
+        color="Smoker",
+        size="BMI",
+        hover_data=["Gender", "Children"],
+        title="Age vs Insurance Cost"
+    )
+
+    st.plotly_chart(fig)
+
+    st.subheader("BMI vs Cost")
+
+    fig = px.scatter(
+        df,
+        x="BMI",
+        y="Predicted Cost",
+        color="Diabetic",
+        size="Age",
+        title="BMI vs Insurance Cost"
+    )
+
+    st.plotly_chart(fig)
+
+    st.subheader("Average Cost by Smoker")
+
+    smoker_group = df.groupby("Smoker", as_index=False)["Predicted Cost"].mean()
+
+    fig = px.bar(
+        smoker_group,
+        x="Smoker",
+        y="Predicted Cost",
+        color="Smoker",
+        title="Smoker vs Insurance Cost"
+    )
+
+    st.plotly_chart(fig)
+
+    st.subheader("Average Cost by Gender")
+
+    gender_group = df.groupby("Gender", as_index=False)["Predicted Cost"].mean()
+
+    fig = px.bar(
+        gender_group,
+        x="Gender",
+        y="Predicted Cost",
+        color="Gender",
+        title="Gender vs Insurance Cost"
+    )
+
+    st.plotly_chart(fig)
