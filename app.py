@@ -11,7 +11,7 @@ from db import (
 )
 
 from utils.extraction import process_uploaded_report
-from utils.parsing import extract_glucose, extract_bp, extract_bmi
+from utils.parsing import extract_glucose, extract_bp, extract_bmi, clean_text
 
 
 # -------------------------------
@@ -32,7 +32,6 @@ mode = st.sidebar.radio(
 st.sidebar.markdown("---")
 st.sidebar.info("Predict insurance costs using health data.")
 
-
 # -------------------------------
 # 🔹 LOAD MODELS
 # -------------------------------
@@ -46,9 +45,8 @@ except FileNotFoundError as e:
     st.error(f"Missing file: {e.filename}")
     st.stop()
 
-
 # -------------------------------
-# 🔹 SESSION STATE
+# 🔹 SESSION STATE DEFAULTS
 # -------------------------------
 defaults = {
     "bmi": 25.0,
@@ -62,7 +60,6 @@ for key, val in defaults.items():
     if key not in st.session_state:
         st.session_state[key] = val
 
-
 # -------------------------------
 # 🔹 TABS
 # -------------------------------
@@ -71,7 +68,6 @@ tab1, tab2, tab3 = st.tabs([
     "📊 Prediction",
     "📈 History"
 ])
-
 
 # =========================================================
 # 🧩 TAB 1 — INPUT
@@ -84,25 +80,30 @@ with tab1:
     if mode == "Upload Lab Report":
         uploaded_file = st.file_uploader(
             "Upload Lab Report",
-            type=["pdf", "jpg", "png"]
+            type=["pdf", "jpg", "jpeg", "png"],
+            key="lab_uploader"
         )
 
         if uploaded_file and not st.session_state["data_loaded"]:
             with st.spinner("Extracting data..."):
+
                 raw_text = process_uploaded_report(uploaded_file)
+                cleaned = clean_text(raw_text)
 
-                glucose = extract_glucose(raw_text)
-                bp_sys, bp_dia = extract_bp(raw_text)
-                bmi_val = extract_bmi(raw_text)
+                glucose = extract_glucose(cleaned)
+                bp_sys, bp_dia = extract_bp(cleaned)
+                bmi_val = extract_bmi(cleaned)
 
-                if glucose:
-                    st.session_state["diabetic"] = "yes" if glucose > 126 else "no"
+                # 🔹 DIABETES LOGIC
+                if glucose is not None:
+                    st.session_state["diabetic"] = "yes" if float(glucose) >= 126 else "no"
 
+                # 🔹 SAVE VALUES
                 if bmi_val:
-                    st.session_state["bmi"] = bmi_val
+                    st.session_state["bmi"] = float(bmi_val)
 
                 if bp_sys:
-                    st.session_state["bloodpressure"] = bp_sys
+                    st.session_state["bloodpressure"] = int(bp_sys)
 
                 st.session_state["data_loaded"] = True
 
@@ -110,7 +111,6 @@ with tab1:
 
         if st.button("Reset Upload"):
             st.session_state["data_loaded"] = False
-
 
     # 🔹 FORM
     with st.form("input_form"):
@@ -125,11 +125,13 @@ with tab1:
         with col2:
             children = st.number_input("Children", 0, 10)
             gender = st.selectbox("Gender", ["male", "female"])
+
             diabetic = st.selectbox(
                 "Diabetic",
                 ["yes", "no"],
                 index=0 if st.session_state["diabetic"] == "yes" else 1
             )
+
             smoker = st.selectbox("Smoker", ["yes", "no"])
 
         submitted = st.form_submit_button("🚀 Predict")
@@ -146,7 +148,6 @@ with tab1:
             }
 
             st.success("Data ready! Go to Prediction tab 👉")
-
 
 # =========================================================
 # 🧩 TAB 2 — PREDICTION
@@ -170,25 +171,43 @@ with tab2:
             "diabetic": [data["diabetic"]]
         })
 
-        # Encoding
+        # 🔥 FIX: SAFE ENCODING
+        gender_map = {v.lower(): v for v in gender_enc.classes_}
+        smoker_map = {v.lower(): v for v in smoker_enc.classes_}
+        diabetic_map = {v.lower(): v for v in diabetic_enc.classes_}
+
+        input_df["gender"] = input_df["gender"].str.strip().str.lower().map(gender_map)
+        input_df["smoker"] = input_df["smoker"].str.strip().str.lower().map(smoker_map)
+        input_df["diabetic"] = input_df["diabetic"].str.strip().str.lower().map(diabetic_map)
+
+        # Encode
         input_df["gender"] = gender_enc.transform(input_df["gender"])
         input_df["smoker"] = smoker_enc.transform(input_df["smoker"])
         input_df["diabetic"] = diabetic_enc.transform(input_df["diabetic"])
 
-        # Scaling
+        # Scale
         num_cols = ['age', 'bmi', 'bloodpressure', 'children']
         input_df[num_cols] = scaler.transform(input_df[num_cols])
 
-        prediction = model.predict(input_df)[0]
+        # 🔥 VERY IMPORTANT LINE (MUST BE HERE)
+        feature_order = ['age', 'bmi', 'bloodpressure', 'children', 'gender', 'smoker', 'diabetic']
+        input_df = input_df[feature_order]
+
+        # Predict
+        # 🔥 FORCE correct order + remove feature name dependency
+        feature_order = ['age', 'bmi', 'bloodpressure', 'children', 'gender', 'smoker', 'diabetic']
+
+        X_final = input_df[feature_order].values  # convert to numpy array
+
+        prediction = model.predict(X_final)[0]
 
         st.success(f"💰 Estimated Cost: ${prediction:,.2f}")
 
         # 🔹 Save to DB
         if mode == "Manual Entry":
-            insert_manual(**data, predicted_cost=float(prediction))
+            insert_manual(**data, cost=float(prediction))
         else:
-            insert_upload(**data, predicted_cost=float(prediction))
-
+            insert_upload(**data, cost=float(prediction))
 
 # =========================================================
 # 🧩 TAB 3 — HISTORY
@@ -209,8 +228,9 @@ with tab3:
 
             st.dataframe(df)
 
-            fig = px.scatter(df, x="Age", y="Cost", color="Smoker")
-            st.plotly_chart(fig)
+            if not df.empty:
+                fig = px.scatter(df, x="Age", y="Cost", color="Smoker")
+                st.plotly_chart(fig)
 
     with col2:
         if st.button("Upload History"):
@@ -222,5 +242,6 @@ with tab3:
 
             st.dataframe(df)
 
-            fig = px.scatter(df, x="BMI", y="Cost", color="Diabetic")
-            st.plotly_chart(fig)
+            if not df.empty:
+                fig = px.scatter(df, x="BMI", y="Cost", color="Diabetic")
+                st.plotly_chart(fig)

@@ -63,3 +63,12 @@ def detect_diabetic(glucose):
     if glucose is None:
         return None
     return "yes" if glucose > 126 else "no"
+
+def clean_text(text):
+    import re
+    
+    text = text.lower()
+    text = re.sub(r'\s+', ' ', text)   # remove extra spaces
+    text = text.strip()
+    
+    return text
