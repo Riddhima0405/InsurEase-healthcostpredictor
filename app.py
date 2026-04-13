@@ -53,9 +53,9 @@ defaults = {
     "bloodpressure": 120,
     "age": 30,
     "diabetic": "no",
-    "data_loaded": False
+    "data_loaded": False,
+    "glucose": None   
 }
-
 for key, val in defaults.items():
     if key not in st.session_state:
         st.session_state[key] = val
@@ -91,6 +91,10 @@ with tab1:
                 cleaned = clean_text(raw_text)
 
                 glucose = extract_glucose(cleaned)
+                if glucose is not None:
+                    st.session_state["glucose"] = float(glucose)
+                else:
+                    st.session_state["glucose"] = None
                 bp_sys, bp_dia = extract_bp(cleaned)
                 bmi_val = extract_bmi(cleaned)
 
@@ -108,10 +112,11 @@ with tab1:
                 st.session_state["data_loaded"] = True
 
             st.success("✅ Data extracted successfully!")
+            # 🔽 SHOW EXTRACTED INSIGHTS (ADD THIS)
 
-        if st.button("Reset Upload"):
-            st.session_state["data_loaded"] = False
+        st.markdown("### 🧠 Extracted Health Insights")
 
+        
     # 🔹 FORM
     with st.form("input_form"):
 
@@ -202,12 +207,80 @@ with tab2:
         prediction = model.predict(X_final)[0]
 
         st.success(f"💰 Estimated Cost: ${prediction:,.2f}")
+        # -------------------------------
+        # 🔹 HEALTH INSIGHTS (ADD HERE)
+        # -------------------------------
+        st.divider()
+        st.markdown("### 🧠 Health Insights")
 
+        # BMI Category
+        def get_bmi_category(bmi):
+            if bmi is None:
+                return "Unknown"
+            if bmi < 18.5:
+                return "Underweight"
+            elif bmi < 25:
+                return "Normal"
+            elif bmi < 30:
+                return "Overweight"
+            else:
+                return "Obese"
+
+        bmi_val = data["bmi"]
+        bmi_category = get_bmi_category(bmi_val)
+
+        # Hypertension
+        bp_val = data["bp"]
+        hypertension = "yes" if bp_val > 140 else "no"
+
+        # Diabetes (from OCR/session)
+        glucose_val = st.session_state.get("glucose")
+        diabetes_status = "yes" if glucose_val and glucose_val > 126 else "no"
+
+        # DISPLAY (COLORED METRICS)
+        col1, col2, col3 = st.columns(3)
+
+        # BMI
+        bmi_risk = bmi_category in ["Overweight", "Obese"]
+        col1.metric(
+            "BMI Category",
+            bmi_category,
+            delta="Risk" if bmi_risk else "Healthy",
+            delta_color="inverse" if bmi_risk else "normal"
+        )
+
+        # Hypertension
+        bp_risk = hypertension == "yes"
+        col2.metric(
+            "Hypertension",
+            hypertension,
+            delta="High" if bp_risk else "Normal",
+            delta_color="inverse" if bp_risk else "normal"
+        )
+
+        # Diabetes
+        diabetes_risk = diabetes_status == "yes"
+        col3.metric(
+            "Diabetes",
+            diabetes_status,
+            delta="High" if diabetes_risk else "Normal",
+            delta_color="inverse" if diabetes_risk else "normal"
+        )
         # 🔹 Save to DB
         if mode == "Manual Entry":
             insert_manual(**data, cost=float(prediction))
         else:
-            insert_upload(**data, cost=float(prediction))
+            insert_upload(
+    age=data["age"],
+    bmi=data["bmi"],
+    bp=data["bp"],
+    glucose=st.session_state.get("glucose", None),
+    children=data["children"],
+    gender=data["gender"],
+    smoker=data["smoker"],
+    diabetic=data["diabetic"],
+    cost=float(prediction)
+)
 
 # =========================================================
 # 🧩 TAB 3 — HISTORY
