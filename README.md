@@ -59,3 +59,4 @@ pytesseract.pytesseract.tesseract_cmd = r'C:\Program Files\Tesseract-OCR\tessera
 
 run the app:
 streamlit run app.py
+.
