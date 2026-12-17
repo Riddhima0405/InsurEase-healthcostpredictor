@@ -142,6 +142,7 @@ with tab1:
         submitted = st.form_submit_button("🚀 Predict")
 
         if submitted:
+            st.session_state["saved"] = False  # allow exactly one DB save per Predict click
             st.session_state["predict"] = {
                 "age": age,
                 "bmi": bmi,
@@ -194,15 +195,13 @@ with tab2:
         num_cols = ['age', 'bmi', 'bloodpressure', 'children']
         input_df[num_cols] = scaler.transform(input_df[num_cols])
 
-        # 🔥 VERY IMPORTANT LINE (MUST BE HERE)
-        feature_order = ['age', 'bmi', 'bloodpressure', 'children', 'gender', 'smoker', 'diabetic']
-        input_df = input_df[feature_order]
+        # Column order MUST match the order used when the model was trained
+        # (see X = df[[...]] in Health_Cost_Prediction.ipynb)
+        feature_order = ['age', 'gender', 'bmi', 'bloodpressure', 'diabetic', 'children', 'smoker']
 
-        # Predict
-        # 🔥 FORCE correct order + remove feature name dependency
-        feature_order = ['age', 'bmi', 'bloodpressure', 'children', 'gender', 'smoker', 'diabetic']
-
-        X_final = input_df[feature_order].values  # convert to numpy array
+        # Pass a DataFrame (not .values) so XGBoost checks the column names
+        # and raises an error on a mismatch instead of silently mixing features up.
+        X_final = input_df[feature_order]
 
         prediction = model.predict(X_final)[0]
 
@@ -266,21 +265,23 @@ with tab2:
             delta="High" if diabetes_risk else "Normal",
             delta_color="inverse" if diabetes_risk else "normal"
         )
-        # 🔹 Save to DB
-        if mode == "Manual Entry":
-            insert_manual(**data, cost=float(prediction))
-        else:
-            insert_upload(
-    age=data["age"],
-    bmi=data["bmi"],
-    bp=data["bp"],
-    glucose=st.session_state.get("glucose", None),
-    children=data["children"],
-    gender=data["gender"],
-    smoker=data["smoker"],
-    diabetic=data["diabetic"],
-    cost=float(prediction)
-)
+        # 🔹 Save to DB (once per Predict click; Streamlit reruns this block on every interaction)
+        if not st.session_state.get("saved", False):
+            if mode == "Manual Entry":
+                insert_manual(**data, cost=float(prediction))
+            else:
+                insert_upload(
+                    age=data["age"],
+                    bmi=data["bmi"],
+                    bp=data["bp"],
+                    glucose=st.session_state.get("glucose", None),
+                    children=data["children"],
+                    gender=data["gender"],
+                    smoker=data["smoker"],
+                    diabetic=data["diabetic"],
+                    cost=float(prediction)
+                )
+            st.session_state["saved"] = True
 
 # =========================================================
 # 🧩 TAB 3 — HISTORY
